@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.PointF
@@ -34,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
+import kotlin.math.max
 
 class FloatingBotService : Service() {
 
@@ -66,12 +68,6 @@ class FloatingBotService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("CoC AutoBot فعال است")
-            .setContentText("دکمه شناور روی بازی قرار گرفت")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .build()
-        startForeground(101, notification)
         setupFloatingBubble()
     }
 
@@ -85,6 +81,18 @@ class FloatingBotService : Service() {
         }
 
         if (code == Activity.RESULT_OK && data != null && mediaProjection == null) {
+            val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setContentTitle("CoC AutoBot فعال است")
+                .setContentText("دکمه شناور روی بازی قرار گرفت")
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .build()
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(101, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(101, notification)
+            }
+
             val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjection = mgr.getMediaProjection(code, data)
             setupVirtualDisplay()
@@ -161,7 +169,6 @@ class FloatingBotService : Service() {
             y = 220
         }
 
-        // Allow dragging the floating bubble anywhere on screen
         overlayView.setOnTouchListener(object : View.OnTouchListener {
             private var initX = 0
             private var initY = 0
@@ -284,11 +291,9 @@ class FloatingBotService : Service() {
         val heroes = cards.filter { it.role == CardRole.HERO }
         val spells = cards.filter { it.role == CardRole.SPELL }
 
-        // Zoom out slightly for full map visibility
         touch.humanSwipe(w * 0.5f, h * 0.45f, w * 0.5f, h * 0.65f, 260L)
         delay(350L)
 
-        // Tap first troop card to reveal enemy Red-Line
         touch.humanTap(troops[0].center.x, troops[0].center.y, 4f)
         delay(280L)
         val redFrame = grabScreenBitmap() ?: initialFrame
@@ -389,7 +394,9 @@ class FloatingBotService : Service() {
         scope.cancel()
         virtualDisplay?.release()
         mediaProjection?.stop()
-        if (::overlayView.isInitialized) windowManager.removeView(overlayView)
+        if (::overlayView.isInitialized && overlayView.parent != null) {
+            windowManager.removeView(overlayView)
+        }
         super.onDestroy()
     }
 }
