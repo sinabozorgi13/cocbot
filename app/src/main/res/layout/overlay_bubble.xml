@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="#CC181B20"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:padding="8dp">
+
+    <Button
+        android:id="@+id/btnToggleBot"
+        android:layout_width="wrap_content"
+        android:layout_height="38dp"
+        android:backgroundTint="#2E7D32"
+        android:text="▶ شروع"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:paddingLeft="10dp"
+        android:paddingRight="10dp" />
+
+    <TextView
+        android:id="@+id/txtBubbleStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="6dp"
+        android:text="آماده"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp" />
+</LinearLayout>

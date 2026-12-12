@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CoC AutoBot</string>
+    <string name="accessibility_desc">سرویس لمس خودکار بدون نیاز به روت برای اجرای حملات کلش اف کلنز</string>
+</resources>
