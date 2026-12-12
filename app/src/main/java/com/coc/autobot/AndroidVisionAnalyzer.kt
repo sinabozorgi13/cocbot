@@ -5,13 +5,14 @@ import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.Rect
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 
 enum class GameScreenState {
     HOME_VILLAGE,
@@ -47,7 +48,7 @@ class AndroidVisionAnalyzer {
         val h = bitmap.height
         val image = InputImage.fromBitmap(bitmap, 0)
 
-        val result = suspendCancellableCoroutine { cont ->
+        val result: Text = suspendCancellableCoroutine<Text?> { cont ->
             recognizer.process(image)
                 .addOnSuccessListener { cont.resume(it) }
                 .addOnFailureListener { cont.resume(null) }
@@ -58,19 +59,15 @@ class AndroidVisionAnalyzer {
             val box: Rect = block.boundingBox ?: continue
             val center = PointF(box.exactCenterX(), box.exactCenterY())
 
-            // Bottom-left Attack button in Home Village
-            if (txt.contains("attack") && box.left < w * 0.25 && box.top > h * 0.72) {
+            if (txt.contains("attack") && box.left < w * 0.25f && box.top > h * 0.72f) {
                 return Pair(GameScreenState.HOME_VILLAGE, center)
             }
-            // Find a Match button in Attack modal
-            if (txt.contains("find a match") || (txt.contains("match") && box.top > h * 0.55)) {
+            if (txt.contains("find a match") || (txt.contains("match") && box.top > h * 0.55f)) {
                 return Pair(GameScreenState.FIND_MATCH_WINDOW, center)
             }
-            // Bottom-right Next button during opponent scouting
-            if (txt.contains("next") && box.left > w * 0.72 && box.top > h * 0.62) {
+            if (txt.contains("next") && box.left > w * 0.72f && box.top > h * 0.62f) {
                 return Pair(GameScreenState.ENEMY_SCOUT, center)
             }
-            // Bottom-center Return Home button at battle end
             if (txt.contains("return home") || txt.contains("return")) {
                 return Pair(GameScreenState.BATTLE_END, center)
             }
@@ -81,7 +78,6 @@ class AndroidVisionAnalyzer {
     suspend fun readEnemyLoot(bitmap: Bitmap): LootInfo {
         val w = bitmap.width
         val h = bitmap.height
-        // Top-left loot area on 16:9 / 20:9 landscape phone screens
         val cropX = (w * 0.03f).toInt().coerceAtLeast(0)
         val cropY = (h * 0.07f).toInt().coerceAtLeast(0)
         val cropW = (w * 0.22f).toInt().coerceAtMost(w - cropX)
@@ -90,13 +86,13 @@ class AndroidVisionAnalyzer {
 
         val roi = Bitmap.createBitmap(bitmap, cropX, cropY, cropW, cropH)
         val image = InputImage.fromBitmap(roi, 0)
-        val visionText = suspendCancellableCoroutine { cont ->
+        val visionText: Text = suspendCancellableCoroutine<Text?> { cont ->
             recognizer.process(image)
                 .addOnSuccessListener { cont.resume(it) }
                 .addOnFailureListener { cont.resume(null) }
         } ?: return LootInfo(0, 0, 0)
 
-        val rows = mutableListOf<Pair<Int, Int>>() // (yTop, numericValue)
+        val rows = mutableListOf<Pair<Int, Int>>()
         for (block in visionText.textBlocks) {
             for (line in block.lines) {
                 val digits = line.text.filter { it.isDigit() }
@@ -134,7 +130,6 @@ class AndroidVisionAnalyzer {
                 val sat = hsv[1]
                 val value = hsv[2]
 
-                // Full Elixir Collector (saturated magenta/purple) or Full Gold Mine (bright yellow-gold)
                 val isFullElixir = (hue in 285f..335f) && sat > 0.52f && value > 0.55f
                 val isFullGold = (hue in 38f..56f) && sat > 0.65f && value > 0.68f
                 if (isFullElixir || isFullGold) {
@@ -143,7 +138,6 @@ class AndroidVisionAnalyzer {
             }
         }
 
-        // Cluster nearby detections into distinct collector centers
         val clustered = mutableListOf<PointF>()
         val clusterRadius = w * 0.045f
         for (pt in candidates) {
@@ -209,7 +203,6 @@ class AndroidVisionAnalyzer {
         }
 
         if (cards.isEmpty()) {
-            // Safe fallback grid
             for (i in 0 until 8) {
                 val cx = w * (0.08f + i * 0.068f)
                 cards.add(BarCard(i, PointF(cx, yMid.toFloat()), CardRole.TROOP))
@@ -252,19 +245,17 @@ class AndroidVisionAnalyzer {
             )
         }
 
-        // Compute outer perimeter points shifted slightly outward onto playable grass
         val cx = w * 0.50f
         val cy = h * 0.45f
         val sectorMap = mutableMapOf<Int, Pair<Float, PointF>>()
         for (pt in redPoints) {
             val dx = pt.x - cx
             val dy = pt.y - cy
-            val angleDeg = ((Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())) + 360.0) % 360.0).toInt()
-            val sector = angleDeg / 15 // 24 angular sectors around the base
+            val angleDeg = ((Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 360.0) % 360.0).toInt()
+            val sector = angleDeg / 15
             val dist = hypot(dx, dy)
             val existing = sectorMap[sector]
             if (existing == null || dist > existing.first) {
-                // Push 22px outward from center so tap lands cleanly outside the red border
                 val norm = max(1f, dist)
                 val outX = (pt.x + (dx / norm) * 24f).coerceIn(w * 0.06f, w * 0.94f)
                 val outY = (pt.y + (dy / norm) * 24f).coerceIn(h * 0.12f, h * 0.80f)
